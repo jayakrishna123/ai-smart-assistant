@@ -10,6 +10,13 @@ from app.graph import graph, memory
 from contextlib import asynccontextmanager
 from app.database import pool
 
+import os
+import tempfile
+
+from fastapi import UploadFile, File
+
+from app.document_service import process_pdf
+
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
@@ -30,21 +37,21 @@ async def lifespan(app: FastAPI):
         
 app = FastAPI(
     title="AI Smart Assistant",
-    description="Conversational AI with PostgreSQL Memory",
-    version="2.1.0",
+    version="3.0.0",
     lifespan=lifespan
 )
 
 @app.get("/")
 def home():
-
     return {
         "message": "AI Smart Assistant is running",
-        "version": "2.1.0",
-        "memory": "persistent",
-        "database": "PostgreSQL"
+        "version": "3.0.0",
+        "memory": "Persistent",
+        "database": "PostgreSQL",
+        "vector_database": "ChromaDB",
+        "rag": "Enabled",
+        "conversational_rag": "Enabled"
     }
-
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
@@ -73,7 +80,13 @@ def chat(request: ChatRequest):
             thread_id=request.thread_id,
             question=request.question,
             intent=result["intent"],
-            answer=result["answer"]
+            answer=result["answer"],
+            sources=result.get("sources", []),
+            search_question=(
+                result.get("search_question")
+                if result["intent"] == "rag"
+                else None
+            )
         )
 
     except Exception:
@@ -122,3 +135,79 @@ def clear_memory(thread_id: str):
         "message": "Conversation memory cleared",
         "status": "success"
     }
+
+
+@app.post("/documents/upload")
+def upload_document(
+    file: UploadFile = File(...)
+):
+
+    if not file.filename or not (
+        file.filename.lower().endswith(".pdf")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are supported"
+        )
+
+    temp_path = None
+
+    try:
+
+        content = file.file.read(
+            10 * 1024 * 1024 + 1
+        )
+
+        if len(content) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="Maximum file size is 10 MB"
+            )
+
+        if not content.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid PDF file"
+            )
+
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=".pdf"
+        ) as temp_file:
+
+            temp_file.write(content)
+
+            temp_path = temp_file.name
+
+        return process_pdf(
+            temp_path,
+            file.filename
+        )
+
+    except HTTPException:
+        raise
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+    except Exception:
+
+        logger.exception(
+            "Document processing failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Document processing failed"
+        )
+
+    finally:
+
+        if temp_path and os.path.exists(
+            temp_path
+        ):
+            os.remove(temp_path)

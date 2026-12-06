@@ -21,3 +21,5 @@ class ChatResponse(BaseModel):
     question: str
     intent: str
     answer: str
+    sources: list[dict] = Field(default_factory=list)
+    search_question: str | None = None

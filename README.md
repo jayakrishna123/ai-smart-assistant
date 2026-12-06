@@ -1,36 +1,36 @@
 # AI Smart Assistant
 
-A context-aware AI assistant built using FastAPI, LangChain, LangGraph, Google Gemini and PostgreSQL.
+An intelligent AI assistant built using FastAPI, LangChain, LangGraph, Gemini, PostgreSQL and ChromaDB.
 
-This project is part of my **AI Engineering Series**, exploring practical AI application development from intelligent workflows to production-ready agentic AI systems.
+The application supports intelligent intent routing, persistent conversation memory, document-based question answering and conversational RAG.
 
-## Current Version — V2.1
-
-### Features
+## Features
 
 - Intelligent intent classification
-- Conditional workflow routing
-- Specialized coding, email and general assistants
-- Context-aware conversational AI
-- Thread-based conversation management
-- Persistent memory using PostgreSQL
-- Message trimming for context optimization
-- Conversation history retrieval
-- Clear conversation memory
-- Database connection pooling
-- Interactive Swagger API documentation
+- Coding, email and general-purpose assistance
+- Persistent conversation memory using PostgreSQL
+- PDF document uploading and processing
+- Text chunking and Gemini embeddings
+- Persistent vector storage using ChromaDB
+- Semantic similarity search
+- Retrieval-Augmented Generation (RAG)
+- Conversational question rewriting
+- Document and page references
+- REST APIs with Swagger documentation
 
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Python | Backend development |
+| Python | Programming language |
 | FastAPI | REST API framework |
-| LangChain | LLM integration |
-| LangGraph | Stateful AI orchestration |
-| Google Gemini | Large language model |
-| PostgreSQL | Persistent conversation storage |
-| Psycopg | Database connectivity |
+| LangChain | LLM and embedding integration |
+| LangGraph | AI workflow orchestration |
+| Google Gemini | Answer generation |
+| Gemini Embeddings | Text-to-vector conversion |
+| PostgreSQL | Persistent conversation memory |
+| ChromaDB | Vector database |
+| PyPDF | PDF text extraction |
 | Pydantic | Request and response validation |
 
 ## Project Structure
@@ -45,141 +45,105 @@ ai-smart-assistant/
 │   ├── state.py
 │   ├── llm.py
 │   ├── schemas.py
+│   ├── utils.py
 │   ├── database.py
-│   └── utils.py
+│   ├── embeddings.py
+│   ├── vector_store.py
+│   ├── document_service.py
+│   ├── retriever.py
+│   ├── rag.py
+│   └── query_rewriter.py
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
 
-## Getting Started
+## Installation
 
-### 1. Clone the repository
+Clone the repository:
 
 ```bash
 git clone https://github.com/jayakrishna123/ai-smart-assistant.git
 cd ai-smart-assistant
 ```
 
-### 2. Create a virtual environment
+Create and activate a virtual environment on Windows:
 
 ```bash
 python -m venv venv
+venv\Scripts\activate
 ```
 
-Activate on Windows:
-
-```cmd
-venv\Scripts\activate.bat
-```
-
-### 3. Install dependencies
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure PostgreSQL
+## Environment Configuration
 
-Install PostgreSQL and create a database:
+Create a `.env` file using `.env.example`.
 
-```sql
-CREATE DATABASE ai_smart_assistant;
+```env
+GOOGLE_API_KEY=your_api_key
+GOOGLE_MODEL=gemini-3.5-flash-lite
+GOOGLE_EMBEDDING_MODEL=models/gemini-embedding-001
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=ai_smart_assistant
+DB_USER=postgres
+DB_PASSWORD=your_password
+
+CHROMA_DB_PATH=./chroma_db
+CHROMA_COLLECTION=enterprise_documents
+
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=200
 ```
 
-LangGraph initializes its checkpoint tables during application startup.
+Create a PostgreSQL database named `ai_smart_assistant` before starting the application.
 
-### 5. Configure environment variables
-
-Create a `.env` file using `.env.example` as a reference.
-
-Configure your Google Gemini API key and PostgreSQL credentials.
-
-### 6. Run the application
+## Run the Application
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Swagger documentation:
-
-http://127.0.0.1:8000/docs
+Swagger UI: http://127.0.0.1:8000/docs
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | / | Application status |
-| POST | /chat | Send a message |
+| GET | / | Application information |
+| POST | /chat | Intelligent AI conversation |
 | GET | /history/{thread_id} | Retrieve conversation history |
 | DELETE | /memory/{thread_id} | Clear conversation memory |
+| POST | /documents/upload | Upload and index PDF documents |
 
-## Conversation Memory Example
+## Example RAG Request
 
-First request:
-
-```json
-{
-  "question": "My name is Jayakrishna.",
-  "thread_id": "user-101"
-}
-```
-
-Follow-up request:
+Upload a PDF using the document upload endpoint before asking document-related questions.
 
 ```json
 {
-  "question": "What is my name?",
-  "thread_id": "user-101"
+    "thread_id": "rag-101",
+    "question": "How many annual leaves do employees get?"
 }
 ```
 
-The assistant retrieves the previous conversation and responds using the stored context.
+Follow-up question using the same thread:
 
-Conversation memory persists across application restarts through PostgreSQL.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    A[User Request] --> B[FastAPI]
-    B --> C[LangGraph State]
-    C --> D[Intent Classifier]
-    D --> E[Coding Assistant]
-    D --> F[Email Assistant]
-    D --> G[General Assistant]
-    E --> H[Google Gemini]
-    F --> H
-    G --> H
-    H --> I[API Response]
-    C <--> J[PostgreSQL Checkpointer]
+```json
+{
+    "thread_id": "rag-101",
+    "question": "Can I carry them forward?"
+}
 ```
 
-## Version History
-
-### V1.0 — Intelligent AI Workflow
-
-- Intent classification
-- Conditional routing
-- Specialized AI nodes
-- Gemini integration
-
-### V2.0 — Conversation Memory
-
-- LangGraph MessagesState
-- In-memory checkpoints
-- Thread-based conversations
-- Message trimming
-- History and clear-memory APIs
-
-### V2.1 — Persistent Memory
-
-- PostgreSQL integration
-- PostgresSaver
-- Database connection pooling
-- FastAPI lifecycle management
-- Conversation persistence across server restarts
+The assistant rewrites follow-up questions using conversation history, retrieves relevant document chunks and generates grounded answers with source references.
 
 ## AI Engineering Series Roadmap
 
@@ -187,7 +151,7 @@ flowchart TD
 |---|---|---|
 | 1 | Building an Intelligent AI Workflow | Completed |
 | 2 | Adding Conversation Memory | Completed |
-| 3 | Building a RAG Document Assistant | Upcoming |
+| 3 | Building a RAG Document Assistant | Completed |
 | 4 | Vector Databases and Semantic Search | Upcoming |
 | 5 | Building Tool-Calling AI Agents | Upcoming |
 | 6 | Connecting AI Agents with MCP | Upcoming |
@@ -198,18 +162,18 @@ flowchart TD
 
 ## Current Limitations
 
-- Authentication and authorization are not implemented.
-- Message trimming limits the number of messages sent to the model, not actual token count.
-- Stored conversation history continues to grow until deleted.
-- This application is intended for local development and learning.
+- PDF documents must contain extractable text.
+- Documents share a single vector collection.
+- Retrieval uses top-3 similarity search.
+- Source references represent retrieved document pages.
+- Authentication and document-level access control are not implemented.
+- This project is intended for learning and local development.
 
 ## Author
 
-**Jayakrishna Chadalawada**
+Jayakrishna Chadalawada
 
-Full-Stack Developer | Lead Engineer | Generative AI Enthusiast
+Full-Stack Developer | AI Engineering Enthusiast
 
 - Portfolio: https://jayakrishna.in
 - GitHub: https://github.com/jayakrishna123
-
-Building intelligent applications, one hands-on session at a time.

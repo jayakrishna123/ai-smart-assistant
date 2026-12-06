@@ -4,3 +4,9 @@ venv/
 __pycache__/
 *.pyc
 .vscode/
+
+# Local vector database
+chroma_db/
+
+# Uploaded documents
+uploads/

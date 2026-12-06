@@ -11,30 +11,50 @@ from app.utils import get_recent_messages
 
 from app.llm import llm
 from app.state import AgentState
-
+from app.rag import generate_rag_answer
+from app.query_rewriter import rewrite_question
 
 class IntentResult(BaseModel):
-    intent: Literal["coding", "email", "general"]
 
+    intent: Literal[
+        "coding",
+        "email",
+        "general",
+        "rag"
+    ]
 
 # Intent classification with conversation context
 def classify_intent(state: AgentState):
 
     prompt = ChatPromptTemplate.from_messages([
-        ("system", """
+    (
+        "system",
+        """
         Classify the latest user request using
         the conversation history.
 
-        coding: Programming-related questions.
-        email: Email writing requests.
-        general: All other questions.
+        Available intents:
 
-        Consider previous messages when the user
-        asks a follow-up question.
-        """),
-        MessagesPlaceholder(variable_name="messages")
+        coding:
+        Programming and technical coding questions.
+
+        email:
+        Writing or improving emails.
+
+        rag:
+        Questions about uploaded documents,
+        company policies, employee leave,
+        enterprise rules, benefits, security,
+        reimbursements and related follow-ups.
+
+        general:
+        All other general questions.
+
+        Return only the appropriate intent.
+        """
+    ),
+    MessagesPlaceholder(variable_name="messages")
     ])
-
     chain = prompt | llm.with_structured_output(IntentResult)
 
     response = chain.invoke({
@@ -62,6 +82,7 @@ def generate_answer(state: AgentState, instruction: str):
 
     return {
         "answer": response.text,
+        "sources": [],
         "messages": [
             AIMessage(content=response.text)
         ]
@@ -98,3 +119,36 @@ def general_node(state: AgentState):
         "Provide clear and accurate answers. "
         "Remember relevant conversation details."
     )
+
+def rag_node(state: AgentState):
+
+    result = generate_rag_answer(
+        state["question"]
+    )
+
+    return {
+        "answer": result["answer"],
+        "sources": result["sources"],
+        "messages": [
+            AIMessage(content=result["answer"])
+        ]
+    }
+
+def rag_node(state: AgentState):
+
+    search_question = rewrite_question(
+        state["messages"]
+    )
+
+    result = generate_rag_answer(
+        search_question
+    )
+
+    return {
+        "answer": result["answer"],
+        "sources": result["sources"],
+        "search_question": search_question,
+        "messages": [
+            AIMessage(content=result["answer"])
+        ]
+    }
