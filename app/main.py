@@ -24,6 +24,17 @@ from app.schemas import (
     DocumentSearchRequest,
     DocumentSearchResponse
 )
+from app.agent import agent_graph
+from app.agent_utils import build_agent_response
+
+from app.schemas import (
+    AgentRequest,
+    AgentApprovalRequest,
+    AgentResponse
+)
+
+from langgraph.types import Command
+
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
@@ -44,29 +55,26 @@ async def lifespan(app: FastAPI):
         
 app = FastAPI(
     title="AI Smart Assistant",
-    version="3.0.0",
+    version="5.0.0",
     lifespan=lifespan
 )
 
 @app.get("/")
 def home():
+
     return {
-        "message": "AI Smart Assistant is running",
-        "version": "4.0.0",
+        "message": "AI Smart Assistant",
+        "version": "5.0.0",
         "memory": "Persistent",
         "database": "PostgreSQL",
         "vector_database": "ChromaDB",
         "rag": "Enabled",
         "conversational_rag": "Enabled",
-        "default_retrieval": "hybrid",
-        "retrieval_strategies": [
-            "semantic",
-            "keyword",
-            "mmr",
-            "hybrid"
-        ],
-        "metadata_filtering": "Enabled",
-        "rank_fusion": "RRF"
+        "hybrid_search": "Enabled",
+        "tool_calling": "Enabled",
+        "human_in_the_loop": "Enabled",
+        "employee_management": "Database-backed lookup",
+        "support_tickets": "Enabled"
     }
 
 @app.post("/chat", response_model=ChatResponse)
@@ -277,4 +285,187 @@ def search_documents(
         raise HTTPException(
             status_code=500,
             detail="Document search failed"
+        )
+
+
+@app.post(
+    "/agent/chat",
+    response_model=AgentResponse
+)
+def agent_chat(request: AgentRequest):
+
+    config = {
+        "configurable": {
+            "thread_id": f"agent:{request.thread_id}"
+        },
+        "recursion_limit": 25
+    }
+
+    try:
+
+        snapshot = agent_graph.get_state(config)
+
+        if snapshot.next:
+            raise HTTPException(
+                status_code=409,
+                detail="A workflow is already pending. "
+                       "Resolve the pending approval first."
+            )
+
+        result = agent_graph.invoke(
+            {
+                "messages": [
+                    HumanMessage(
+                        content=request.question
+                    )
+                ]
+            },
+            config=config
+        )
+
+        return build_agent_response(
+            result,
+            request.thread_id
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        logger.exception("Agent execution failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Agent execution failed"
+        )
+
+
+@app.post(
+    "/agent/approve",
+    response_model=AgentResponse
+)
+def approve_agent_action(
+    request: AgentApprovalRequest
+):
+
+    config = {
+        "configurable": {
+            "thread_id": f"agent:{request.thread_id}"
+        },
+        "recursion_limit": 25
+    }
+
+    try:
+
+        snapshot = agent_graph.get_state(config)
+
+        pending_approval = any(
+            task.name == "approval"
+            and task.interrupts
+            for task in snapshot.tasks
+        )
+
+        if not pending_approval:
+
+            raise HTTPException(
+                status_code=409,
+                detail="No pending approval found"
+            )
+
+        result = agent_graph.invoke(
+            Command(
+                resume=request.approved
+            ),
+            config=config
+        )
+
+        return build_agent_response(
+            result,
+            request.thread_id
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        logger.exception("Agent approval failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Agent approval failed"
+        )
+
+
+
+@app.get("/agent/history/{thread_id}")
+def get_agent_history(thread_id: str):
+
+    config = {
+        "configurable": {
+            "thread_id": f"agent:{thread_id}"
+        }
+    }
+
+    try:
+
+        snapshot = agent_graph.get_state(config)
+
+        messages = snapshot.values.get(
+            "messages", []
+        )
+
+        return {
+            "thread_id": thread_id,
+            "total_messages": len(messages),
+            "pending_approval": any(
+                task.name == "approval"
+                and task.interrupts
+                for task in snapshot.tasks
+            ),
+            "history": [
+                {
+                    "role": message.type,
+                    "content": message.content
+                }
+                for message in messages
+            ]
+        }
+
+    except Exception:
+
+        logger.exception(
+            "Agent history retrieval failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Agent history retrieval failed"
+        )
+
+@app.delete("/agent/memory/{thread_id}")
+def clear_agent_memory(thread_id: str):
+
+    try:
+
+        memory.delete_thread(
+            f"agent:{thread_id}"
+        )
+
+        return {
+            "thread_id": thread_id,
+            "status": "success",
+            "message": "Agent memory cleared"
+        }
+
+    except Exception:
+
+        logger.exception(
+            "Agent memory reset failed"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Agent memory reset failed"
         )

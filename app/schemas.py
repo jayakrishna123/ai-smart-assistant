@@ -58,3 +58,37 @@ class DocumentSearchResponse(BaseModel):
     strategy: str
     total_results: int
     results: list[dict]
+
+
+class AgentRequest(BaseModel):
+
+    thread_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+    question: str = Field(
+        min_length=1,
+        max_length=5000
+    )
+
+
+class AgentApprovalRequest(BaseModel):
+
+    thread_id: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+    approved: bool
+
+
+class AgentResponse(BaseModel):
+
+    thread_id: str
+    status: str
+    answer: str | None = None
+    approval: dict | None = None
+    tools_used: list[str] = Field(
+        default_factory=list
+    )

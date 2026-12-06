@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
+from psycopg.rows import dict_row
 
 load_dotenv()
 
@@ -22,6 +23,7 @@ pool = ConnectionPool(
     open=False,
     kwargs={
         "autocommit": True,
-        "prepare_threshold": 0
+        "prepare_threshold": 0,
+        "row_factory": dict_row
     }
 )
