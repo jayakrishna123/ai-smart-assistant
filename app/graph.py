@@ -1,4 +1,7 @@
+
 from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.postgres import PostgresSaver
+from app.database import pool
 
 from app.state import AgentState
 from app.nodes import (
@@ -21,7 +24,7 @@ workflow.add_node("coding", coding_node)
 workflow.add_node("email", email_node)
 workflow.add_node("general", general_node)
 
-# Start workflow
+# Starting point
 workflow.add_edge(START, "classifier")
 
 # Conditional routing
@@ -35,10 +38,15 @@ workflow.add_conditional_edges(
     }
 )
 
-# End workflow
+# Ending points
 workflow.add_edge("coding", END)
 workflow.add_edge("email", END)
 workflow.add_edge("general", END)
 
-# Compile graph
-graph = workflow.compile()
+# Configure conversation memory
+memory = PostgresSaver(pool)
+
+# Compile graph with memory
+graph = workflow.compile(
+    checkpointer=memory
+)

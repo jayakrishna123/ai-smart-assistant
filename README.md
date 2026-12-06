@@ -1,31 +1,37 @@
-# AI Smart Assistant 🤖
+# AI Smart Assistant
 
-An intelligent AI assistant built using FastAPI, LangChain, LangGraph and Google Gemini. The application automatically identifies user intent and routes requests to specialized AI workflows.
+A context-aware AI assistant built using FastAPI, LangChain, LangGraph, Google Gemini and PostgreSQL.
 
-## Features
+This project is part of my **AI Engineering Series**, exploring practical AI application development from intelligent workflows to production-ready agentic AI systems.
 
-- AI-powered intent classification
-- Conditional workflow routing using LangGraph
-- Programming and coding assistant
-- Professional email generation
-- General question answering
-- REST API integration
-- Interactive Swagger documentation
-- Environment-based API key configuration
+## Current Version — V2.1
+
+### Features
+
+- Intelligent intent classification
+- Conditional workflow routing
+- Specialized coding, email and general assistants
+- Context-aware conversational AI
+- Thread-based conversation management
+- Persistent memory using PostgreSQL
+- Message trimming for context optimization
+- Conversation history retrieval
+- Clear conversation memory
+- Database connection pooling
+- Interactive Swagger API documentation
 
 ## Technology Stack
 
-- Python
-- FastAPI
-- LangChain
-- LangGraph
-- Google Gemini
-- Pydantic
-- Uvicorn
-
-## Architecture
-
-User Request → FastAPI → Intent Classifier → LangGraph Conditional Routing → Specialized Node → Gemini → API Response
+| Technology | Purpose |
+|---|---|
+| Python | Backend development |
+| FastAPI | REST API framework |
+| LangChain | LLM integration |
+| LangGraph | Stateful AI orchestration |
+| Google Gemini | Large language model |
+| PostgreSQL | Persistent conversation storage |
+| Psycopg | Database connectivity |
+| Pydantic | Request and response validation |
 
 ## Project Structure
 
@@ -38,7 +44,9 @@ ai-smart-assistant/
 │   ├── nodes.py
 │   ├── state.py
 │   ├── llm.py
-│   └── schemas.py
+│   ├── schemas.py
+│   ├── database.py
+│   └── utils.py
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -47,62 +55,161 @@ ai-smart-assistant/
 
 ## Getting Started
 
-Create a virtual environment:
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/jayakrishna123/ai-smart-assistant.git
+cd ai-smart-assistant
+```
+
+### 2. Create a virtual environment
 
 ```bash
 python -m venv venv
 ```
 
-Activate the virtual environment on Windows:
+Activate on Windows:
 
 ```cmd
 venv\Scripts\activate.bat
 ```
 
-Install dependencies:
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Create a `.env` file using `.env.example` and configure your Google Gemini API key.
+### 4. Configure PostgreSQL
 
-Start the application:
+Install PostgreSQL and create a database:
+
+```sql
+CREATE DATABASE ai_smart_assistant;
+```
+
+LangGraph initializes its checkpoint tables during application startup.
+
+### 5. Configure environment variables
+
+Create a `.env` file using `.env.example` as a reference.
+
+Configure your Google Gemini API key and PostgreSQL credentials.
+
+### 6. Run the application
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Open Swagger UI:
+Swagger documentation:
 
 http://127.0.0.1:8000/docs
 
-## Sample API Request
+## API Endpoints
 
-POST /chat
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | / | Application status |
+| POST | /chat | Send a message |
+| GET | /history/{thread_id} | Retrieve conversation history |
+| DELETE | /memory/{thread_id} | Clear conversation memory |
+
+## Conversation Memory Example
+
+First request:
 
 ```json
 {
-  "question": "Explain Angular Signals with an example"
+  "question": "My name is Jayakrishna.",
+  "thread_id": "user-101"
 }
 ```
 
-The application classifies the request and generates a response using the appropriate AI workflow.
+Follow-up request:
 
-## Future Enhancements
+```json
+{
+  "question": "What is my name?",
+  "thread_id": "user-101"
+}
+```
 
-- Conversation memory
-- Retrieval-Augmented Generation (RAG)
-- PDF and document processing
-- AI tool calling
-- Multi-agent workflows
-- Streaming responses
-- React-based frontend
-- Authentication and rate limiting
-- Automated testing and CI/CD
+The assistant retrieves the previous conversation and responds using the stored context.
+
+Conversation memory persists across application restarts through PostgreSQL.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[User Request] --> B[FastAPI]
+    B --> C[LangGraph State]
+    C --> D[Intent Classifier]
+    D --> E[Coding Assistant]
+    D --> F[Email Assistant]
+    D --> G[General Assistant]
+    E --> H[Google Gemini]
+    F --> H
+    G --> H
+    H --> I[API Response]
+    C <--> J[PostgreSQL Checkpointer]
+```
+
+## Version History
+
+### V1.0 — Intelligent AI Workflow
+
+- Intent classification
+- Conditional routing
+- Specialized AI nodes
+- Gemini integration
+
+### V2.0 — Conversation Memory
+
+- LangGraph MessagesState
+- In-memory checkpoints
+- Thread-based conversations
+- Message trimming
+- History and clear-memory APIs
+
+### V2.1 — Persistent Memory
+
+- PostgreSQL integration
+- PostgresSaver
+- Database connection pooling
+- FastAPI lifecycle management
+- Conversation persistence across server restarts
+
+## AI Engineering Series Roadmap
+
+| Part | Topic | Status |
+|---|---|---|
+| 1 | Building an Intelligent AI Workflow | Completed |
+| 2 | Adding Conversation Memory | Completed |
+| 3 | Building a RAG Document Assistant | Upcoming |
+| 4 | Vector Databases and Semantic Search | Upcoming |
+| 5 | Building Tool-Calling AI Agents | Upcoming |
+| 6 | Connecting AI Agents with MCP | Upcoming |
+| 7 | Building Multi-Agent Systems | Upcoming |
+| 8 | Self-Correcting AI Workflows | Upcoming |
+| 9 | Building a Full-Stack AI Application | Upcoming |
+| 10 | AI Observability and Production Readiness | Upcoming |
+
+## Current Limitations
+
+- Authentication and authorization are not implemented.
+- Message trimming limits the number of messages sent to the model, not actual token count.
+- Stored conversation history continues to grow until deleted.
+- This application is intended for local development and learning.
 
 ## Author
 
-Jayakrishna Chadalawada
+**Jayakrishna Chadalawada**
 
-Portfolio: https://jayakrishna.in
+Full-Stack Developer | Lead Engineer | Generative AI Enthusiast
+
+- Portfolio: https://jayakrishna.in
+- GitHub: https://github.com/jayakrishna123
+
+Building intelligent applications, one hands-on session at a time.
