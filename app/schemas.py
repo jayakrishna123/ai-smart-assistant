@@ -1,17 +1,17 @@
-
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
 class ChatRequest(BaseModel):
 
-    question: str = Field(
-        min_length=1,
-        max_length=5000
-    )
-
     thread_id: str = Field(
         min_length=1,
         max_length=100
+    )
+
+    question: str = Field(
+        min_length=1,
+        max_length=5000
     )
 
 
@@ -21,5 +21,40 @@ class ChatResponse(BaseModel):
     question: str
     intent: str
     answer: str
-    sources: list[dict] = Field(default_factory=list)
+
+    sources: list[dict] = Field(
+        default_factory=list
+    )
+
     search_question: str | None = None
+
+
+class DocumentSearchRequest(BaseModel):
+
+    question: str = Field(
+        min_length=1,
+        max_length=5000
+    )
+
+    strategy: Literal[
+        "semantic",
+        "keyword",
+        "mmr",
+        "hybrid"
+    ] = "hybrid"
+
+    k: int = Field(
+        default=3,
+        ge=1,
+        le=20
+    )
+
+    file_name: str | None = None
+
+
+class DocumentSearchResponse(BaseModel):
+
+    question: str
+    strategy: str
+    total_results: int
+    results: list[dict]

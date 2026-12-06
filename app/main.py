@@ -16,7 +16,14 @@ import tempfile
 from fastapi import UploadFile, File
 
 from app.document_service import process_pdf
+from app.retriever import retrieve_documents
 
+from app.schemas import (
+    ChatRequest,
+    ChatResponse,
+    DocumentSearchRequest,
+    DocumentSearchResponse
+)
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
@@ -45,12 +52,21 @@ app = FastAPI(
 def home():
     return {
         "message": "AI Smart Assistant is running",
-        "version": "3.0.0",
+        "version": "4.0.0",
         "memory": "Persistent",
         "database": "PostgreSQL",
         "vector_database": "ChromaDB",
         "rag": "Enabled",
-        "conversational_rag": "Enabled"
+        "conversational_rag": "Enabled",
+        "default_retrieval": "hybrid",
+        "retrieval_strategies": [
+            "semantic",
+            "keyword",
+            "mmr",
+            "hybrid"
+        ],
+        "metadata_filtering": "Enabled",
+        "rank_fusion": "RRF"
     }
 
 @app.post("/chat", response_model=ChatResponse)
@@ -211,3 +227,54 @@ def upload_document(
             temp_path
         ):
             os.remove(temp_path)
+
+@app.post(
+    "/documents/search",
+    response_model=DocumentSearchResponse
+)
+def search_documents(
+    request: DocumentSearchRequest
+):
+
+    try:
+
+        documents = retrieve_documents(
+            question=request.question,
+            k=request.k,
+            strategy=request.strategy,
+            file_name=request.file_name
+        )
+
+        results = [
+            {
+                "rank": index + 1,
+                "content": doc.page_content,
+                "file_name": doc.metadata.get("source"),
+                "page_number": doc.metadata.get(
+                    "page_number"
+                ),
+                "document_id": doc.metadata.get(
+                    "document_id"
+                ),
+                "chunk_id": doc.metadata.get(
+                    "chunk_id"
+                )
+            }
+            for index, doc in enumerate(documents)
+        ]
+
+        return DocumentSearchResponse(
+            question=request.question,
+            strategy=request.strategy,
+            total_results=len(results),
+            results=results
+        )
+
+    except Exception:
+
+        logger.exception("Document search failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Document search failed"
+        )
