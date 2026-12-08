@@ -27,3 +27,17 @@ pool = ConnectionPool(
         "row_factory": dict_row
     }
 )
+
+from psycopg_pool import AsyncConnectionPool
+
+async_pool = AsyncConnectionPool(
+    conninfo=DB_URI,
+    min_size=1,
+    max_size=10,
+    open=False,
+    kwargs={
+        "autocommit": True,
+        "prepare_threshold": 0,
+        "row_factory": dict_row
+    }
+)

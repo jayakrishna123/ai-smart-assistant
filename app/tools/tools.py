@@ -1,9 +1,9 @@
 from langchain_core.tools import tool
 from datetime import datetime, timezone
-from app.employee_service import find_employee
-from app.retriever import retrieve_documents
+from app.services.employee_service import find_employee
+from app.retrieval.retriever import retrieve_documents
 from typing import Literal
-from app.ticket_service import create_ticket, get_ticket
+from app.services.ticket_service import create_ticket, get_ticket
 from typing import Annotated
 from langchain_core.tools import InjectedToolCallId
 

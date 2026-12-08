@@ -1,7 +1,7 @@
 import os
 
-from app.vector_store import vector_store
-from app.keyword_search import keyword_search
+from app.database.vector_store import vector_store
+from app.retrieval.keyword_search import keyword_search
 
 
 def get_document_key(document):

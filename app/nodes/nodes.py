@@ -7,12 +7,12 @@ from langchain_core.prompts import (
     ChatPromptTemplate,
     MessagesPlaceholder
 )
-from app.utils import get_recent_messages
+from app.utils.utils import get_recent_messages
 
-from app.llm import llm
-from app.state import AgentState
-from app.rag import generate_rag_answer
-from app.query_rewriter import rewrite_question
+from app.llm.llm import llm
+from app.states.state import AgentState
+from app.services.rag import generate_rag_answer
+from app.retrieval.query_rewriter import rewrite_question
 
 class IntentResult(BaseModel):
 

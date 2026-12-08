@@ -4,53 +4,79 @@ import logging
 from fastapi import FastAPI, HTTPException
 from langchain_core.messages import HumanMessage
 
-from app.graph import graph
-from app.schemas import ChatRequest, ChatResponse
-from app.graph import graph, memory
+from app.graphs.graph import graph
+from app.schemas.schemas import ChatRequest, ChatResponse
+from app.graphs.graph import graph, memory
 from contextlib import asynccontextmanager
-from app.database import pool
+from app.database.database import pool
 
 import os
 import tempfile
 
 from fastapi import UploadFile, File
 
-from app.document_service import process_pdf
-from app.retriever import retrieve_documents
+from app.services.document_service import process_pdf
+from app.retrieval.retriever import retrieve_documents
 
-from app.schemas import (
+from app.schemas.schemas import (
     ChatRequest,
     ChatResponse,
     DocumentSearchRequest,
     DocumentSearchResponse
 )
-from app.agent import agent_graph
-from app.agent_utils import build_agent_response
+from app.api.routes.agent import agent_graph
+from app.utils.agent_utils import build_agent_response
 
-from app.schemas import (
+from app.schemas.schemas import (
     AgentRequest,
     AgentApprovalRequest,
     AgentResponse
 )
 
 from langgraph.types import Command
+from app.graphs.mcp_graph import build_mcp_graph
+from app.database.database import async_pool
+from fastapi import Request, HTTPException
+from langchain_core.messages import HumanMessage
+from langgraph.types import Command
+
+from app.schemas.schemas import (
+    AgentRequest,
+    AgentResponse,
+    AgentApprovalRequest
+)
+
+from app.utils.agent_utils import build_agent_response
 
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
+    # Existing synchronous PostgreSQL pool
+    pool.open()
+
     try:
-        pool.open()
+
         pool.wait()
 
+        # Existing conversation memory
         memory.setup()
 
-        logger.info("PostgreSQL memory initialized")
+        # Asynchronous PostgreSQL pool
+        await async_pool.open()
+
+        await async_pool.wait()
+
+        # Initialize MCP agent
+        app.state.mcp_graph = await build_mcp_graph()
 
         yield
 
     finally:
+
+        await async_pool.close()
+
         pool.close()
         
 app = FastAPI(
@@ -469,3 +495,170 @@ def clear_agent_memory(thread_id: str):
             status_code=500,
             detail="Agent memory reset failed"
         )
+
+
+
+@app.post("/mcp/chat", response_model=AgentResponse)
+async def mcp_chat(
+    request: AgentRequest,
+    http_request: Request
+):
+
+    mcp_graph = http_request.app.state.mcp_graph
+
+    config = {
+        "configurable": {
+            "thread_id": f"mcp:{request.thread_id}"
+        },
+        "recursion_limit": 25
+    }
+
+    try:
+
+        snapshot = await mcp_graph.aget_state(config)
+
+        if snapshot.next:
+
+            raise HTTPException(
+                status_code=409,
+                detail="A workflow is already pending."
+            )
+
+        result = await mcp_graph.ainvoke(
+            {
+                "messages": [
+                    HumanMessage(
+                        content=request.question
+                    )
+                ]
+            },
+            config=config
+        )
+
+        return build_agent_response(
+            result,
+            request.thread_id
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        logger.exception("MCP chat failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="MCP agent execution failed."
+        )
+
+
+@app.post("/mcp/approve", response_model=AgentResponse)
+async def mcp_approve(
+    request: AgentApprovalRequest,
+    http_request: Request
+):
+
+    mcp_graph = http_request.app.state.mcp_graph
+
+    config = {
+        "configurable": {
+            "thread_id": f"mcp:{request.thread_id}"
+        },
+        "recursion_limit": 25
+    }
+
+    try:
+
+        snapshot = await mcp_graph.aget_state(config)
+
+        pending_approval = any(
+            task.name == "approval" and task.interrupts
+            for task in snapshot.tasks
+        )
+
+        if not pending_approval:
+
+            raise HTTPException(
+                status_code=409,
+                detail="No pending approval found."
+            )
+
+        result = await mcp_graph.ainvoke(
+            Command(resume=request.approved),
+            config=config
+        )
+
+        return build_agent_response(
+            result,
+            request.thread_id
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        logger.exception("MCP approval failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="MCP approval execution failed."
+        )
+
+
+@app.get("/mcp/history/{thread_id}")
+async def mcp_history(
+    thread_id: str,
+    http_request: Request
+):
+
+    mcp_graph = http_request.app.state.mcp_graph
+
+    config = {
+        "configurable": {
+            "thread_id": f"mcp:{thread_id}"
+        }
+    }
+
+    snapshot = await mcp_graph.aget_state(config)
+
+    messages = snapshot.values.get("messages", [])
+
+    pending_approval = any(
+        task.name == "approval" and task.interrupts
+        for task in snapshot.tasks
+    )
+
+    return {
+        "thread_id": thread_id,
+        "total_messages": len(messages),
+        "pending_approval": pending_approval,
+        "history": [
+            {
+                "role": message.type,
+                "content": message.content
+            }
+            for message in messages
+        ]
+    }
+
+
+@app.delete("/mcp/memory/{thread_id}")
+async def delete_mcp_memory(thread_id: str):
+
+    from langgraph.checkpoint.postgres.aio import (
+        AsyncPostgresSaver
+    )
+
+    mcp_memory = AsyncPostgresSaver(async_pool)
+
+    await mcp_memory.adelete_thread(
+        f"mcp:{thread_id}"
+    )
+
+    return {
+        "thread_id": thread_id,
+        "status": "success",
+        "message": "MCP conversation memory deleted."
+    }

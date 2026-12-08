@@ -1,5 +1,5 @@
-from app.database import pool
-from app.employee_service import find_employee
+from app.database.database import pool
+from app.services.employee_service import find_employee
 
 
 def create_ticket(

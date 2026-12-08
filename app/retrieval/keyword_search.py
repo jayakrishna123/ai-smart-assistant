@@ -3,7 +3,7 @@ import re
 from rank_bm25 import BM25Okapi
 from langchain_core.documents import Document
 
-from app.vector_store import vector_store
+from app.database.vector_store import vector_store
 
 
 def tokenize(text: str):

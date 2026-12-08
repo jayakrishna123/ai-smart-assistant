@@ -4,7 +4,7 @@ import os
 from dotenv import load_dotenv
 from langchain_chroma import Chroma
 
-from app.embeddings import embeddings
+from app.llm.embeddings import embeddings
 
 load_dotenv()
 

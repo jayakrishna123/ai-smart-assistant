@@ -1,4 +1,4 @@
-from app.database import pool
+from app.database.database import pool
 
 
 def find_employee(employee_id: str):

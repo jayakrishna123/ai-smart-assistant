@@ -12,11 +12,11 @@ from langchain_core.messages import (
     ToolMessage
 )
 
-from app.llm import llm
-from app.graph import memory
-from app.approval import approval_node
+from app.llm.llm import llm
+from app.graphs.graph import memory
+from app.nodes.approval import approval_node
 
-from app.tools import (
+from app.tools.tools import (
     calculator,
     get_current_datetime,
     get_employee_details,

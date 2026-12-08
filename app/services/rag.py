@@ -4,8 +4,8 @@ from langchain_core.messages import (
     HumanMessage
 )
 
-from app.llm import llm
-from app.retriever import retrieve_documents
+from app.llm.llm import llm
+from app.retrieval.retriever import retrieve_documents
 
 
 def generate_rag_answer(question: str):

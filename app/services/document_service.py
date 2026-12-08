@@ -9,7 +9,7 @@ from langchain_text_splitters import (
     RecursiveCharacterTextSplitter
 )
 
-from app.vector_store import vector_store
+from app.database.vector_store import vector_store
 
 
 def process_pdf(file_path: str, file_name: str):

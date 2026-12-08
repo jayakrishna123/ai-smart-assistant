@@ -6,6 +6,5 @@ load_dotenv()
 
 llm = ChatGoogleGenerativeAI(
     model=os.getenv("GOOGLE_MODEL", "gemini-3.5-flash-lite"),
-    temperature=0,
     max_retries=2
 )

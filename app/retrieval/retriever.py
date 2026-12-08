@@ -1,8 +1,8 @@
 import os
 
-from app.vector_store import vector_store
-from app.keyword_search import keyword_search
-from app.hybrid_search import hybrid_search
+from app.database.vector_store import vector_store
+from app.retrieval.keyword_search import keyword_search
+from app.retrieval.hybrid_search import hybrid_search
 
 
 def retrieve_documents(

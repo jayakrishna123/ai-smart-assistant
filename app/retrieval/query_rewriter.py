@@ -3,8 +3,8 @@ from langchain_core.prompts import (
     MessagesPlaceholder
 )
 
-from app.llm import llm
-from app.utils import get_recent_messages
+from app.llm.llm import llm
+from app.utils.utils import get_recent_messages
 
 
 def rewrite_question(messages):

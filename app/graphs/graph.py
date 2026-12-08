@@ -9,10 +9,10 @@ from langgraph.checkpoint.postgres import (
     PostgresSaver
 )
 
-from app.database import pool
-from app.state import AgentState
+from app.database.database import pool
+from app.states.state import AgentState
 
-from app.nodes import (
+from app.nodes.nodes import (
     classify_intent,
     coding_node,
     email_node,
