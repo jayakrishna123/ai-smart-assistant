@@ -1,58 +1,136 @@
 # AI Smart Assistant
 
-An intelligent AI assistant built using FastAPI, LangChain, LangGraph, Gemini, PostgreSQL and ChromaDB.
+A production-oriented enterprise AI assistant built with Python, FastAPI, LangChain, LangGraph, Google Gemini, PostgreSQL, ChromaDB and the Model Context Protocol (MCP).
 
-The application supports intelligent intent routing, persistent conversation memory, document-based question answering and conversational RAG.
+The project is developed incrementally through a 10-part AI Engineering Series. Part 7 introduces a supervisor-based multi-agent workflow that brings general assistance, document intelligence and enterprise operations together through one chat API.
+
+**Series progress:** 7 of 10 parts implemented (70%). Production hardening continues in Parts 8–10.
 
 ## Features
 
-- Intelligent intent classification
-- Coding, email and general-purpose assistance
-- Persistent conversation memory using PostgreSQL
-- PDF document uploading and processing
-- Text chunking and Gemini embeddings
-- Persistent vector storage using ChromaDB
-- Semantic similarity search
-- Retrieval-Augmented Generation (RAG)
-- Conversational question rewriting
-- Document and page references
-- REST APIs with Swagger documentation
+- Intelligent intent classification and context-aware agent routing.
+- General knowledge, programming assistance and email drafting.
+- Persistent conversation history and workflow checkpoints in PostgreSQL.
+- PDF ingestion, text chunking, Gemini embeddings and persistent vector storage.
+- Semantic search, BM25 keyword search, MMR and hybrid retrieval using reciprocal rank fusion (RRF).
+- Conversational RAG with independent query rewriting and document/page references.
+- Local and MCP-based tool calling for calculations, date/time, employee lookup, leave balances, document search and support tickets.
+- Database-backed employee and support ticket services.
+- Human-in-the-loop approval before ticket creation, with rejection handling and checkpoint-based resumption.
+- Explicit enterprise tool allowlist, current-turn tool reporting and centralized API error handling for the unified workflow.
+- Unified conversation history, memory deletion and Swagger API documentation.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[User / FastAPI] --> S[Supervisor Agent]
+    S --> G[General Agent]
+    S --> R[RAG Agent]
+    S --> E[Enterprise Agent]
+    G --> L[General / Coding / Email Nodes]
+    L --> F[Final Response]
+    R --> Q[Query Rewriter]
+    Q --> H[Hybrid Retrieval]
+    H --> V[(ChromaDB)]
+    H --> B[BM25 Keyword Search]
+    H --> A[Grounded Answer and Sources]
+    A --> F
+    E --> D{Tool calls?}
+    D -->|None| F
+    D -->|Read only| T[Tool Execution]
+    D -->|Contains write| P[Human Approval]
+    P -->|Approve| T
+    P -->|Reject| X[Rejected Response]
+    X --> F
+    T --> M[MCP Read Tools / Local Write Tool]
+    M --> DB[(Enterprise PostgreSQL Data)]
+    M --> H
+    T --> E
+    S -.-> C[(Shared PostgreSQL Checkpoints)]
+    G -.-> C
+    R -.-> C
+    E -.-> C
+    P -.-> C
+```
+
+### Agent responsibilities
+
+| Agent | Responsibility |
+|---|---|
+| Supervisor | Uses Gemini structured output and conversation context to select the appropriate agent. |
+| General Agent | Reuses general, coding and email generation nodes. |
+| RAG Agent | Rewrites questions, retrieves document chunks and generates answers with references. |
+| Enterprise Agent | Uses approved MCP read tools and the local ticket-creation tool for operational requests. |
+
+The supervisor does not execute tools. A separate graph-level approval node controls write operations. General, RAG and Enterprise agents share a single conversation state for each unified chat thread.
 
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| Python | Programming language |
-| FastAPI | REST API framework |
-| LangChain | LLM and embedding integration |
-| LangGraph | AI workflow orchestration |
-| Google Gemini | Answer generation |
-| Gemini Embeddings | Text-to-vector conversion |
-| PostgreSQL | Persistent conversation memory |
-| ChromaDB | Vector database |
+| Python 3.11 | Backend development |
+| FastAPI / Uvicorn | REST APIs and ASGI application server |
+| LangChain | Model, embedding and tool integration |
+| LangGraph | Agent orchestration, interrupts and persistence |
+| Google Gemini | Intent classification, query rewriting and response generation |
+| Gemini Embeddings | Text vectorization |
+| PostgreSQL / Psycopg | Conversation checkpoints and enterprise data |
+| ChromaDB | Persistent vector search |
+| BM25 / RRF / MMR | Keyword ranking, hybrid fusion and retrieval diversity |
+| MCP / LangChain MCP Adapters | Standardized tool discovery and invocation |
 | PyPDF | PDF text extraction |
-| Pydantic | Request and response validation |
+| Pydantic | API and structured-output validation |
 
 ## Project Structure
+
+Key modules (not an exhaustive file listing):
 
 ```text
 ai-smart-assistant/
 ├── app/
-│   ├── __init__.py
 │   ├── main.py
-│   ├── graph.py
-│   ├── nodes.py
-│   ├── state.py
-│   ├── llm.py
-│   ├── schemas.py
-│   ├── utils.py
-│   ├── database.py
-│   ├── embeddings.py
-│   ├── vector_store.py
-│   ├── document_service.py
-│   ├── retriever.py
-│   ├── rag.py
-│   └── query_rewriter.py
+│   ├── api/routes/
+│   │   ├── agent.py
+│   │   └── multi_agent.py
+│   ├── database/
+│   │   ├── database.py
+│   │   └── vector_store.py
+│   ├── graphs/
+│   │   ├── graph.py
+│   │   ├── mcp_graph.py
+│   │   └── multi_agent_graph.py
+│   ├── llm/
+│   │   └── llm.py
+│   ├── mcp/
+│   │   ├── client.py
+│   │   └── server.py
+│   ├── nodes/
+│   │   ├── nodes.py
+│   │   ├── approval.py
+│   │   ├── supervisor.py
+│   │   └── specialized_agents.py
+│   ├── retrieval/
+│   │   ├── retriever.py
+│   │   ├── query_rewriter.py
+│   │   ├── keyword_search.py
+│   │   └── hybrid_search.py
+│   ├── schemas/
+│   │   └── schemas.py
+│   ├── services/
+│   │   ├── document_service.py
+│   │   ├── employee_service.py
+│   │   └── ticket_service.py
+│   ├── states/
+│   │   └── state.py
+│   ├── tools/
+│   │   └── tools.py
+│   └── utils/
+│       ├── agent_utils.py
+│       ├── multi_agent_utils.py
+│       └── error_handler.py
+├── docs/
+│   └── multi_agent_graph.mmd  # generated by the Part 7 diagram export
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
@@ -61,31 +139,30 @@ ai-smart-assistant/
 
 ## Installation
 
-Clone the repository:
+### 1. Prerequisites
 
-```bash
+Install Python 3.11, PostgreSQL and Git. Obtain a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
+
+### 2. Download the project
+
+```powershell
 git clone https://github.com/jayakrishna123/ai-smart-assistant.git
 cd ai-smart-assistant
 ```
 
-Create and activate a virtual environment on Windows:
+### 3. Create and activate a virtual environment (Windows PowerShell)
 
-```bash
+```powershell
 python -m venv venv
-venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-Install dependencies:
+### 4. Configure the environment
 
-```bash
-pip install -r requirements.txt
-```
+Create a `.env` file in the repository root. Use the model available to your Gemini API project. The generation model below is the repository's configured default at the time of writing; availability and quotas may vary.
 
-## Environment Configuration
-
-Create a `.env` file using `.env.example`.
-
-```env
+```dotenv
 GOOGLE_API_KEY=your_api_key
 GOOGLE_MODEL=gemini-3.5-flash-lite
 GOOGLE_EMBEDDING_MODEL=models/gemini-embedding-001
@@ -98,52 +175,300 @@ DB_PASSWORD=your_password
 
 CHROMA_DB_PATH=./chroma_db
 CHROMA_COLLECTION=enterprise_documents
-
 CHUNK_SIZE=1000
 CHUNK_OVERLAP=200
+
+RETRIEVAL_STRATEGY=hybrid
+RETRIEVAL_TOP_K=3
+RETRIEVAL_FETCH_K=10
+RETRIEVAL_MAX_DISTANCE=
+MMR_LAMBDA=0.5
+RRF_K=60
 ```
 
-Create a PostgreSQL database named `ai_smart_assistant` before starting the application.
+Never commit `.env`, real API keys, database credentials, employee records or confidential indexed documents.
 
-## Run the Application
+### 5. Set up PostgreSQL
 
-```bash
-uvicorn app.main:app --reload
+Create the application database if it does not already exist:
+
+```sql
+CREATE DATABASE ai_smart_assistant;
 ```
 
-Swagger UI: http://127.0.0.1:8000/docs
+Connect to the new database before setting up application tables. LangGraph initializes its checkpoint tables during startup. The enterprise services additionally require the `employees` and `support_tickets` tables from Part 5, including a unique constraint on `support_tickets.request_id` for request-level duplicate protection.
+
+For a fresh local demo database without existing Part 5 tables, the following is a minimal compatible schema, inferred from the service queries. It is not a replacement for an existing schema or a versioned production migration.
+
+```sql
+CREATE TABLE IF NOT EXISTS employees (
+    employee_id VARCHAR(50) PRIMARY KEY,
+    name TEXT NOT NULL,
+    department TEXT NOT NULL,
+    designation TEXT NOT NULL,
+    annual_leave_balance INTEGER NOT NULL DEFAULT 0,
+    sick_leave_balance INTEGER NOT NULL DEFAULT 0,
+    casual_leave_balance INTEGER NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+    ticket_id BIGSERIAL PRIMARY KEY,
+    employee_id VARCHAR(50) NOT NULL REFERENCES employees(employee_id),
+    subject VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'medium'
+        CHECK (priority IN ('low', 'medium', 'high')),
+    status TEXT NOT NULL DEFAULT 'open',
+    request_id TEXT UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO employees (
+    employee_id, name, department, designation,
+    annual_leave_balance, sick_leave_balance, casual_leave_balance
+) VALUES (
+    'EMP001', 'Demo Employee', 'IT', 'Engineer', 12, 5, 3
+) ON CONFLICT (employee_id) DO NOTHING;
+```
+
+The seed record is fictional. Skip this example if using the existing Part 5 database. `CREATE TABLE IF NOT EXISTS` does not migrate existing tables; verify their columns and constraints separately. PostgreSQL is used for checkpoints and enterprise records; this implementation does not require pgvector because vector retrieval uses ChromaDB.
+
+### 6. Start the application
+
+```powershell
+python -m uvicorn app.main:app --reload
+```
+
+The MCP client starts its enterprise server through a local stdio connection using the active Python interpreter. No separate MCP server process needs to be started for this configuration.
+
+- API: http://127.0.0.1:8000/
+- Swagger UI: http://127.0.0.1:8000/docs
+- OpenAPI schema: http://127.0.0.1:8000/openapi.json
+
+Use `--reload` only for local development.
 
 ## API Endpoints
 
+### Unified multi-agent API (recommended)
+
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | / | Application information |
-| POST | /chat | Intelligent AI conversation |
-| GET | /history/{thread_id} | Retrieve conversation history |
-| DELETE | /memory/{thread_id} | Clear conversation memory |
-| POST | /documents/upload | Upload and index PDF documents |
+| GET | `/` | Application information |
+| POST | `/chat` | Supervisor-routed conversation |
+| POST | `/chat/approve` | Resume a pending approval with an approve/reject decision |
+| GET | `/history/{thread_id}` | Shared conversational history and approval status |
+| DELETE | `/memory/{thread_id}` | Clear a unified conversation thread |
 
-## Example RAG Request
+### Document API
 
-Upload a PDF using the document upload endpoint before asking document-related questions.
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/documents/upload` | Upload and index a text-based PDF (up to 10 MB in the existing implementation) |
+| POST | `/documents/search` | Search indexed chunks using the selected retrieval strategy |
+
+### Part 5 and Part 6 APIs (retained)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/agent/chat` | Direct local tool-calling agent |
+| POST | `/agent/approve` | Local agent approval |
+| GET | `/agent/history/{thread_id}` | Local agent history |
+| DELETE | `/agent/memory/{thread_id}` | Local agent memory deletion |
+| POST | `/mcp/chat` | Direct MCP agent |
+| POST | `/mcp/approve` | MCP agent approval |
+| GET | `/mcp/history/{thread_id}` | MCP agent history |
+| DELETE | `/mcp/memory/{thread_id}` | MCP agent memory deletion |
+
+The unified API replaces the original general-purpose chat endpoints. No `/legacy` routes are required. Direct agent and MCP endpoints remain available for independent testing. Their conversation namespaces are separate from the unified chat namespace.
+
+## Example Requests
+
+Use Swagger UI or any HTTP client. Example JSON below is intended for local testing; model answers and routing can vary.
+
+### General Agent — `POST /chat`
 
 ```json
 {
-    "thread_id": "rag-101",
-    "question": "How many annual leaves do employees get?"
+  "thread_id": "demo-001",
+  "question": "Explain the difference between Angular and React"
 }
 ```
 
-Follow-up question using the same thread:
+### RAG Agent — `POST /chat`
+
+Upload a policy PDF using `POST /documents/upload` first.
 
 ```json
 {
-    "thread_id": "rag-101",
-    "question": "Can I carry them forward?"
+  "thread_id": "demo-001",
+  "question": "What is the company annual leave policy?"
 }
 ```
 
-The assistant rewrites follow-up questions using conversation history, retrieves relevant document chunks and generates grounded answers with source references.
+Follow up with the same thread:
+
+```json
+{
+  "thread_id": "demo-001",
+  "question": "Can I carry those leaves forward?"
+}
+```
+
+### Enterprise Agent — `POST /chat`
+
+```json
+{
+  "thread_id": "demo-001",
+  "question": "What is the leave balance of EMP001?"
+}
+```
+
+### Combined enterprise and document question — `POST /chat`
+
+```json
+{
+  "thread_id": "demo-001",
+  "question": "Check EMP001's leave balance and explain the company's annual leave policy."
+}
+```
+
+The supervisor is designed to select the Enterprise Agent for combined operational and policy requests, allowing it to call both the employee balance and document search tools.
+
+### Direct document retrieval — `POST /documents/search`
+
+```json
+{
+  "question": "Annual leave carry-forward rules",
+  "strategy": "hybrid",
+  "k": 3
+}
+```
+
+Available strategies: `semantic`, `keyword`, `mmr`, `hybrid`. An optional `file_name` limits search to a specific source document.
+
+### Human-in-the-loop ticket creation — `POST /chat`
+
+Use a fresh test thread and a fictional employee record.
+
+```json
+{
+  "thread_id": "ticket-demo-001",
+  "question": "Create a high priority support ticket for EMP001. Subject: Laptop failure. Description: Laptop is not starting."
+}
+```
+
+When the agent proposes a write tool call, the graph interrupts and returns `approval_required`. The proposed operation should be reviewed before sending an approval decision.
+
+Approve using `POST /chat/approve`:
+
+```json
+{
+  "thread_id": "ticket-demo-001",
+  "approved": true
+}
+```
+
+Use `false` instead to reject the operation. Approving creates a real record in the configured database. A rejection should not insert a ticket. An approval without a pending interrupt returns HTTP 409.
+
+## Unified Response Contract
+
+Example response shape for a completed non-tool request (illustrative):
+
+```json
+{
+  "thread_id": "demo-002",
+  "question": "Explain artificial intelligence",
+  "intent": "general",
+  "agent": "general_agent",
+  "status": "completed",
+  "answer": "Artificial intelligence enables computers to perform tasks that normally require human intelligence.",
+  "approval": null,
+  "sources": [],
+  "tools_used": [],
+  "search_question": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `intent` | General, coding, email, RAG or enterprise classification |
+| `agent` | Selected specialized agent |
+| `status` | `completed`, `approval_required` or `rejected` |
+| `approval` | Pending operation details, when applicable |
+| `sources` | Structured document references from the RAG workflow |
+| `tools_used` | Tool names recorded for the current conversation turn |
+| `search_question` | Rewritten question used for conversational retrieval, when applicable |
+
+`completed` indicates that the workflow finished, not necessarily that an enterprise operation succeeded. Inspect the answer and tool result before treating a write as successful. Mixed enterprise/document responses may include references in the answer rather than the structured `sources` field.
+
+## MCP and Enterprise Tools
+
+| Tool | Type |
+|---|---|
+| `calculate` | Read-only computation |
+| `current_datetime` | Read-only time lookup |
+| `employee_lookup` | Read-only PostgreSQL lookup |
+| `employee_leave_balance` | Read-only PostgreSQL lookup |
+| `document_search` | Read-only document retrieval |
+| `support_ticket_lookup` | Read-only PostgreSQL lookup |
+| `create_support_ticket` | Local state-changing operation; requires approval in the graph |
+
+The enterprise agent exposes an explicit set of MCP read tools. Ticket creation remains a local tool routed through the existing approval node. The MCP integration uses stdio transport.
+
+## Memory and Approval Safety
+
+- Unified chat threads are stored under a `multi:` namespace in PostgreSQL.
+- Use the same client `thread_id` to maintain context across agents and server restarts.
+- The original chat, local agent and MCP checkpoints are not automatically migrated to the new namespace.
+- The graph persists proposed write operations and resumes the interrupted workflow using the same thread ID.
+- Requests on an unfinished thread are blocked; pending approvals must be resolved before starting another turn. Recovery of failed non-approval checkpoints is planned for Part 8.
+- The unified memory endpoint prevents deletion while an approval interrupt is pending.
+- Request-level ticket deduplication uses a database uniqueness constraint. Stronger operation-level idempotency is still planned.
+- Request locks serialize same-thread operations within one application process; they are not distributed locks or an authorization mechanism.
+
+## Error Handling
+
+| HTTP status | Meaning in the unified API |
+|---|---|
+| 200 | Request handled (inspect workflow status) |
+| 409 | Conflicting workflow state or missing pending approval |
+| 422 | Request validation failure |
+| 503 | Upstream AI service unavailable or quota/rate limit failure, when recognized |
+| 500 | Unexpected application or workflow error |
+
+The unified API translates recognized Gemini service failures into client-safe responses and logs exceptions on the server. Automatic workflow recovery, model fallback and safe retry policies are planned for Part 8. Do not automatically retry state-changing operations without idempotency and approval safeguards.
+
+## Validation
+
+```powershell
+python -m compileall -q app
+python -m app.mcp.client
+```
+
+The second command runs the existing MCP tool smoke tests; it may use model quota and requires the enterprise database and indexed documents for relevant tests.
+
+Manual integration checklist:
+
+- General, RAG and Enterprise routing and responses.
+- Follow-up questions and shared conversation history across agents.
+- Hybrid document retrieval and relevant page citations.
+- Combined MCP and RAG tool requests.
+- Normal ticket request pauses before a database write.
+- Rejection creates no ticket; approved request creates the intended ticket.
+- Approval without a pending request returns 409.
+- A request to bypass approval does not perform an unauthorized write.
+- Previous-turn tools do not leak into current-turn reporting.
+- Conversation memory survives server restart and can be cleared.
+- Gemini availability and rate-limit errors are reported appropriately.
+
+For test ticket inspection in PostgreSQL:
+
+```sql
+SELECT * FROM support_tickets
+ORDER BY ticket_id DESC
+LIMIT 5;
+```
 
 ## AI Engineering Series Roadmap
 
@@ -152,28 +477,46 @@ The assistant rewrites follow-up questions using conversation history, retrieves
 | 1 | Building an Intelligent AI Workflow | Completed |
 | 2 | Adding Conversation Memory | Completed |
 | 3 | Building a RAG Document Assistant | Completed |
-| 4 | Vector Databases and Semantic Search | Upcoming |
-| 5 | Building Tool-Calling AI Agents | Upcoming |
-| 6 | Connecting AI Agents with MCP | Upcoming |
-| 7 | Building Multi-Agent Systems | Upcoming |
-| 8 | Self-Correcting AI Workflows | Upcoming |
+| 4 | Vector Databases and Semantic Search | Completed |
+| 5 | Building Tool-Calling AI Agents | Completed |
+| 6 | Connecting AI Agents with MCP | Completed |
+| 7 | Building Multi-Agent Systems | Implemented / final validation |
+| 8 | Building Self-Correcting AI Workflows | Next |
 | 9 | Building a Full-Stack AI Application | Upcoming |
 | 10 | AI Observability and Production Readiness | Upcoming |
 
+### Part 8 — Self-Correcting AI Workflows
+
+- Controlled retries with backoff and model fallback.
+- Failed checkpoint recovery and response validation.
+- Approval expiration windows, precondition revalidation and re-approval for expired or changed requests.
+
+### Part 9 — Full-Stack AI Application
+
+- User-facing chat interface, document upload, citations, conversation history and approval experience.
+
+### Part 10 — AI Observability and Production Readiness
+
+- Authentication, authorization and tenant/document access isolation.
+- Distributed concurrency controls and stronger duplicate-ticket protection.
+- Audit logging, tracing, latency and token usage monitoring.
+- Production configuration, deployment hardening and comprehensive testing.
+
 ## Current Limitations
 
-- PDF documents must contain extractable text.
-- Documents share a single vector collection.
-- Retrieval uses top-3 similarity search.
-- Source references represent retrieved document pages.
-- Authentication and document-level access control are not implemented.
-- This project is intended for learning and local development.
+This is a production-oriented project under active development, not a production-certified deployment. Run it locally with non-sensitive test data until the remaining controls are implemented.
+
+- Authentication, per-user thread authorization and document-level access control are not yet implemented.
+- Documents share a vector collection; scanned PDFs without extractable text require additional OCR support.
+- Document references represent retrieved content and should be checked against the underlying pages.
+- Model routing and generation are probabilistic, and Gemini availability and quotas can affect requests.
+- Approval decisions are currently tied to a thread rather than an independently expiring, authenticated approval token.
+- Workflow failure recovery, stronger idempotency, distributed locking and production observability remain roadmap items.
 
 ## Author
 
-Jayakrishna Chadalawada
-
-Full-Stack Developer | AI Engineering Enthusiast
+**Jayakrishna Chadalawada** — Lead Engineer | Full-Stack Developer | AI Engineering Enthusiast
 
 - Portfolio: https://jayakrishna.in
 - GitHub: https://github.com/jayakrishna123
+- Project: https://github.com/jayakrishna123/ai-smart-assistant

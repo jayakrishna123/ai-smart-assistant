@@ -48,28 +48,52 @@ from app.schemas.schemas import (
 
 from app.utils.agent_utils import build_agent_response
 
+from app.graphs.multi_agent_graph import (
+    build_multi_agent_graph
+)
+
+from app.api.routes.multi_agent import (
+    router as multi_agent_router
+)
+from pathlib import Path
+
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    # Existing synchronous PostgreSQL pool
     pool.open()
 
     try:
 
         pool.wait()
 
-        # Existing conversation memory
         memory.setup()
 
-        # Asynchronous PostgreSQL pool
         await async_pool.open()
 
         await async_pool.wait()
 
-        # Initialize MCP agent
+        # Existing MCP Agent
         app.state.mcp_graph = await build_mcp_graph()
+
+        # New Multi-Agent System
+        app.state.multi_agent_graph = (
+            await build_multi_agent_graph()
+        )
+        
+        diagram = (
+            app.state.multi_agent_graph
+            .get_graph()
+            .draw_mermaid()
+        )
+
+        Path("docs").mkdir(exist_ok=True)
+
+        Path("docs/multi_agent_graph.mmd").write_text(
+            diagram,
+            encoding="utf-8"
+        )
 
         yield
 
@@ -81,9 +105,11 @@ async def lifespan(app: FastAPI):
         
 app = FastAPI(
     title="AI Smart Assistant",
-    version="5.0.0",
+    version="7.0.0",
     lifespan=lifespan
 )
+
+app.include_router(multi_agent_router)
 
 @app.get("/")
 def home():
@@ -103,7 +129,7 @@ def home():
         "support_tickets": "Enabled"
     }
 
-@app.post("/chat", response_model=ChatResponse)
+
 def chat(request: ChatRequest):
 
     try:
@@ -148,7 +174,6 @@ def chat(request: ChatRequest):
             detail="AI workflow failed"
         )
     
-@app.get("/history/{thread_id}")
 def get_history(thread_id: str):
 
     config = {
@@ -175,7 +200,6 @@ def get_history(thread_id: str):
         "history": history
     }
 
-@app.delete("/memory/{thread_id}")
 def clear_memory(thread_id: str):
 
     memory.delete_thread(thread_id)

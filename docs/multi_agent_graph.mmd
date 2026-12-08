@@ -1,0 +1,31 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	supervisor(supervisor)
+	general_agent(general_agent)
+	rag_agent(rag_agent)
+	enterprise_agent(enterprise_agent)
+	tools(tools<hr/><small><em>__tools = calculate, current_datetime, employee_lookup, employee_leave_balance, document_search, support_ticket_lookup, create_support_ticket</em></small>)
+	approval(approval)
+	rejected(rejected)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> supervisor;
+	approval -.-> rejected;
+	approval -.-> tools;
+	enterprise_agent -.-> __end__;
+	enterprise_agent -.-> approval;
+	enterprise_agent -.-> tools;
+	supervisor -.-> enterprise_agent;
+	supervisor -.-> general_agent;
+	supervisor -.-> rag_agent;
+	tools --> enterprise_agent;
+	general_agent --> __end__;
+	rag_agent --> __end__;
+	rejected --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

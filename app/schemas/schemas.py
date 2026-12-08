@@ -92,3 +92,33 @@ class AgentResponse(BaseModel):
     tools_used: list[str] = Field(
         default_factory=list
     )
+
+class MultiAgentResponse(BaseModel):
+
+    thread_id: str
+
+    question: str
+
+    intent: str
+
+    agent: str
+
+    status: Literal[
+        "completed",
+        "approval_required",
+        "rejected"
+    ]
+
+    answer: str | None = None
+
+    approval: dict | None = None
+
+    sources: list[dict] = Field(
+        default_factory=list
+    )
+
+    tools_used: list[str] = Field(
+        default_factory=list
+    )
+
+    search_question: str | None = None
