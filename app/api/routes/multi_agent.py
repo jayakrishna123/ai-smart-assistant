@@ -56,13 +56,12 @@ def has_pending_approval(snapshot):
         for task in snapshot.tasks
     )
 
-
 def build_multi_agent_response(result, thread_id):
 
     current_result = {
-    **result,
-    "messages": current_turn_messages(
-        result.get("messages", [])
+        **result,
+        "messages": current_turn_messages(
+            result.get("messages", [])
         )
     }
 
@@ -91,9 +90,22 @@ def build_multi_agent_response(result, thread_id):
         "sources": result.get("sources", []),
         "search_question": (
             result.get("search_question") or None
+        ),
+
+        # Part 8 - Validation Metadata
+        "validation_passed": result.get(
+            "validation_passed"
+        ),
+        "validation_feedback": result.get(
+            "validation_feedback", ""
+        ),
+        "correction_attempts": result.get(
+            "correction_attempts", 0
+        ),
+        "fallback_used": result.get(
+            "fallback_used", False
         )
     }
-
 
 # Unified Chat Endpoint
 

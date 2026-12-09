@@ -13,6 +13,9 @@ from app.llm.llm import llm
 from app.states.state import AgentState
 from app.services.rag import generate_rag_answer
 from app.retrieval.query_rewriter import rewrite_question
+from app.utils.llm_resilience import (
+    invoke_resilient_sync
+)
 
 class IntentResult(BaseModel):
 
@@ -78,14 +81,21 @@ def generate_answer(state: AgentState, instruction: str):
         *recent_messages
     ]
 
-    response = llm.invoke(messages)
+    response, fallback_used = invoke_resilient_sync(
+        primary_model=llm,
+        messages=messages
+    )
 
     return {
         "answer": response.text,
         "sources": [],
         "messages": [
             AIMessage(content=response.text)
-        ]
+        ],
+        "fallback_used": (
+            state.get("fallback_used", False)
+            or fallback_used
+        )
     }
 
 # Coding assistant
@@ -122,20 +132,6 @@ def general_node(state: AgentState):
 
 def rag_node(state: AgentState):
 
-    result = generate_rag_answer(
-        state["question"]
-    )
-
-    return {
-        "answer": result["answer"],
-        "sources": result["sources"],
-        "messages": [
-            AIMessage(content=result["answer"])
-        ]
-    }
-
-def rag_node(state: AgentState):
-
     search_question = rewrite_question(
         state["messages"]
     )
@@ -148,6 +144,9 @@ def rag_node(state: AgentState):
         "answer": result["answer"],
         "sources": result["sources"],
         "search_question": search_question,
+        "retrieved_context": result.get(
+            "retrieved_context", ""
+        ),
         "messages": [
             AIMessage(content=result["answer"])
         ]

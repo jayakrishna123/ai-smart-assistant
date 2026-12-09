@@ -14,7 +14,11 @@ from app.nodes.nodes import (
     rag_node
 )
 
-from app.utils.multi_agent_utils import conversation_messages
+from app.utils.multi_agent_utils import (
+    conversation_messages
+)
+
+from app.utils.llm_resilience import invoke_resilient
 
 
 # Agent 1: General Agent
@@ -91,8 +95,18 @@ def create_enterprise_agent(model_with_tools):
 
             3. Ask for missing required information.
 
-            4. Support ticket creation requires
-               explicit human approval.
+            4. When the user requests support ticket creation
+                and all required information is available,
+                generate a create_support_ticket tool call.
+
+                Do not ask for approval through a text response.
+
+                The LangGraph workflow handles human approval
+                before executing the write tool.
+
+                Never bypass the workflow approval mechanism.
+                Ask questions only when required information
+                is missing.
 
             5. Never claim that a ticket was created
                unless the tool confirms success.
@@ -113,10 +127,15 @@ def create_enterprise_agent(model_with_tools):
             """
         )
 
-        response = await model_with_tools.ainvoke([
+        messages = [
             system_message,
             *state["messages"]
-        ])
+        ]
+
+        response, fallback_used = await invoke_resilient(
+            primary_model=model_with_tools,
+            messages=messages
+        )
 
         return {
             "messages": [response],
@@ -124,6 +143,10 @@ def create_enterprise_agent(model_with_tools):
                 response.text
                 if not response.tool_calls
                 else ""
+            ),
+            "fallback_used": (
+                state.get("fallback_used", False)
+                or fallback_used
             )
         }
 

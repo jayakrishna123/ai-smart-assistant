@@ -6,7 +6,10 @@ from langchain_core.messages import SystemMessage
 from app.llm.llm import llm
 from app.states.state import MultiAgentState
 from app.utils.multi_agent_utils import conversation_messages
-
+from app.utils.multi_agent_utils import (
+    initialize_workflow_state
+)
+from app.utils.llm_resilience import invoke_resilient
 
 class SupervisorDecision(BaseModel):
 
@@ -81,10 +84,17 @@ async def supervisor_node(state: MultiAgentState):
         """
     )
 
-    decision = await supervisor_llm.ainvoke([
-        system_message,
-        *conversation_messages(state["messages"])[-10:]
-    ])
+    messages = [
+    system_message,
+    *conversation_messages(
+        state.get("messages", [])
+    )
+]
+
+    decision, fallback_used = await invoke_resilient(
+        primary_model=supervisor_llm,
+        messages=messages
+    )
 
     intent = decision.intent
 
@@ -97,6 +107,8 @@ async def supervisor_node(state: MultiAgentState):
     )
 
     return {
+        **initialize_workflow_state(),
+        "fallback_used": fallback_used,
         "intent": intent,
         "agent": agent,
         "answer": "",

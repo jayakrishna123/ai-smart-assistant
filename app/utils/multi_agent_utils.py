@@ -74,3 +74,20 @@ def current_turn_messages(messages):
             return messages[index:]
 
     return messages
+
+def initialize_workflow_state():
+
+    return {
+        "correction_attempts": 0,
+        "validation_passed": None,
+        "validation_feedback": "",
+        "validation_errors": [],
+        "retry_count": 0,
+        "last_error": "",
+        "fallback_used": False,
+        "approval_created_at": "",
+        "approval_expires_at": "",
+        "approval_id": "",
+        "idempotency_key": "",
+        "retrieved_context": ""
+    }

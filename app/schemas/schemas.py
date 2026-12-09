@@ -122,3 +122,10 @@ class MultiAgentResponse(BaseModel):
     )
 
     search_question: str | None = None
+    validation_passed: bool | None = None
+
+    validation_feedback: str = ""
+
+    correction_attempts: int = 0
+
+    fallback_used: bool = False

@@ -1,4 +1,3 @@
-
 from langchain_core.messages import (
     SystemMessage,
     HumanMessage
@@ -15,7 +14,8 @@ def generate_rag_answer(question: str):
     if not documents:
         return {
             "answer": "No relevant documents found.",
-            "sources": []
+            "sources": [],
+            "retrieved_context": ""
         }
 
     context = "\n\n".join(
@@ -70,5 +70,6 @@ def generate_rag_answer(question: str):
 
     return {
         "answer": response.text,
-        "sources": sources
+        "sources": sources,
+        "retrieved_context": context
     }
