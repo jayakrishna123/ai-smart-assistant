@@ -92,6 +92,12 @@ class AgentResponse(BaseModel):
     tools_used: list[str] = Field(
         default_factory=list
     )
+class TicketResult(BaseModel):
+
+    ticket_id: int
+    employee_id: str
+    subject: str
+    priority: str
 
 class MultiAgentResponse(BaseModel):
 
@@ -129,3 +135,6 @@ class MultiAgentResponse(BaseModel):
     correction_attempts: int = 0
 
     fallback_used: bool = False
+    tickets_created: list[TicketResult] = Field(
+        default_factory=list
+    )

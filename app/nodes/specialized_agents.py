@@ -124,6 +124,14 @@ def create_enterprise_agent(model_with_tools):
 
             10. If a tool fails, explain the failure.
                 Never fabricate a successful result.
+            11. After successful support ticket creation:
+                - Always display the actual ticket_id
+                returned by the tool.
+                - Include the employee ID, subject and priority.
+                - Present the ticket ID as the reference number.
+                - Never invent or modify a ticket reference.
+                - Do not display a success confirmation if
+                the tool reports an error.
             """
         )
 

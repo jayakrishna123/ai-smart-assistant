@@ -11,10 +11,16 @@ from app.schemas.schemas import (
     AgentApprovalRequest,
     MultiAgentResponse
 )
-
+from app.utils.agent_utils import (
+    build_agent_response,
+    extract_created_tickets
+)
 from app.utils.multi_agent_utils import (
     multi_agent_config
 )
+import json
+
+from fastapi.responses import StreamingResponse
 
 from app.utils.agent_utils import build_agent_response
 from langgraph.checkpoint.postgres.aio import (
@@ -81,6 +87,7 @@ def build_multi_agent_response(result, thread_id):
             result.get("answer")
             or response["answer"]
         )
+    
 
     return {
         **response,
@@ -104,6 +111,9 @@ def build_multi_agent_response(result, thread_id):
         ),
         "fallback_used": result.get(
             "fallback_used", False
+        ),
+        "tickets_created": extract_created_tickets(
+            current_result["messages"]
         )
     }
 
@@ -166,7 +176,154 @@ async def multi_agent_chat(
 
         raise handle_workflow_error(error) from error
 
+# Public workflow progress labels
 
+WORKFLOW_PROGRESS = {
+    "supervisor": "Request classified",
+    "general_agent": "Answer generated",
+    "rag_agent": "Documents retrieved and answer generated",
+    "enterprise_agent": "Enterprise request processed",
+    "tools": "Tool results received",
+    "response_validator": "Response validation completed",
+    "self_correction": "Answer correction completed",
+    "approval_preparation": "Approval request prepared",
+    "validation_failed": "Unable to validate answer",
+    "finalize_response": "Final response prepared"
+}
+
+
+def stream_event(event_type, **data):
+
+    return json.dumps({
+        "type": event_type,
+        **data
+    }) + "\n"
+
+
+@router.post("/chat/stream")
+async def stream_multi_agent_chat(
+    request: ChatRequest,
+    http_request: Request
+):
+
+    graph = http_request.app.state.multi_agent_graph
+
+    config = multi_agent_config(
+        request.thread_id
+    )
+
+    async def generate_events():
+
+        try:
+
+            async with thread_lock(request.thread_id):
+
+                snapshot = await graph.aget_state(config)
+
+                if snapshot.next:
+
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A workflow is already pending."
+                    )
+
+                yield stream_event(
+                    "progress",
+                    message="Analyzing your request..."
+                )
+
+                async for update in graph.astream(
+                    {
+                        "question": request.question,
+                        "messages": [
+                            HumanMessage(
+                                content=request.question
+                            )
+                        ]
+                    },
+                    config=config,
+                    stream_mode="updates"
+                ):
+
+                    for node_name in update:
+
+                        label = WORKFLOW_PROGRESS.get(
+                            node_name
+                        )
+
+                        if label:
+
+                            yield stream_event(
+                                "progress",
+                                message=label
+                            )
+
+                # Read the final persisted state
+
+                snapshot = await graph.aget_state(config)
+
+                result = dict(snapshot.values or {})
+
+                if has_pending_approval(snapshot):
+
+                    result["__interrupt__"] = [
+                        item
+                        for task in snapshot.tasks
+                        if task.name == "approval"
+                        for item in task.interrupts
+                    ]
+
+                elif snapshot.next:
+
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Workflow requires recovery."
+                    )
+
+                response = build_multi_agent_response(
+                    result,
+                    request.thread_id
+                )
+
+                validated_response = (
+                    MultiAgentResponse.model_validate(
+                        response
+                    ).model_dump(mode="json")
+                )
+
+                yield stream_event(
+                    "final",
+                    data=validated_response
+                )
+
+        except HTTPException as error:
+
+            yield stream_event(
+                "error",
+                message=str(error.detail),
+                status=error.status_code
+            )
+
+        except Exception as error:
+
+            logger.exception("Streaming workflow failed")
+
+            http_error = handle_workflow_error(error)
+
+            yield stream_event(
+                "error",
+                message=str(http_error.detail),
+                status=http_error.status_code
+            )
+
+    return StreamingResponse(
+        generate_events(),
+        media_type="application/x-ndjson",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no"
+        }
+    )
 # Human Approval Endpoint
 
 @router.post(
@@ -234,25 +391,55 @@ async def multi_agent_history(
 
             snapshot = await graph.aget_state(config)
 
+            values = snapshot.values or {}
+
             messages = conversation_messages(
-                snapshot.values.get("messages", [])
+                values.get("messages", [])
             )
+
+            pending_approval = has_pending_approval(
+                snapshot
+            )
+
+            workflow_blocked = bool(
+                snapshot.next
+            ) and not pending_approval
 
             history = [
                 {
                     "role": message.type,
-                    "content": message.content
+                    "content": message.text
                 }
                 for message in messages
             ]
 
+            latest_response = None
+
+            if messages and not workflow_blocked:
+
+                result = dict(values)
+
+                if pending_approval:
+
+                    result["__interrupt__"] = [
+                        item
+                        for task in snapshot.tasks
+                        if task.name == "approval"
+                        for item in task.interrupts
+                    ]
+
+                latest_response = build_multi_agent_response(
+                    result,
+                    thread_id
+                )
+
             return {
                 "thread_id": thread_id,
-                "agent": snapshot.values.get("agent"),
+                "agent": values.get("agent"),
                 "total_messages": len(history),
-                "pending_approval": (
-                    has_pending_approval(snapshot)
-                ),
+                "pending_approval": pending_approval,
+                "workflow_blocked": workflow_blocked,
+                "latest_response": latest_response,
                 "history": history
             }
 

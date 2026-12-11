@@ -3,7 +3,7 @@ from langchain_core.messages import (
     HumanMessage,
     ToolMessage
 )
-
+import json
 
 def build_agent_response(
     result: dict,
@@ -65,3 +65,56 @@ def build_agent_response(
         "approval": None,
         "tools_used": tools_used
     }
+def extract_created_tickets(messages):
+
+    tickets = {}
+
+    for message in messages:
+
+        if not isinstance(message, ToolMessage):
+            continue
+
+        if message.name != "create_support_ticket":
+            continue
+
+        if getattr(message, "status", None) == "error":
+            continue
+
+        try:
+
+            result = json.loads(message.text)
+
+            if not isinstance(result, dict):
+                continue
+
+            if result.get("status") != "success":
+                continue
+
+            ticket_id = result.get("ticket_id")
+
+            if type(ticket_id) is not int or ticket_id <= 0:
+                continue
+
+            fields = (
+                "employee_id",
+                "subject",
+                "priority"
+            )
+
+            if not all(
+                isinstance(result.get(field), str)
+                for field in fields
+            ):
+                continue
+
+            tickets[ticket_id] = {
+                "ticket_id": ticket_id,
+                "employee_id": result["employee_id"],
+                "subject": result["subject"],
+                "priority": result["priority"]
+            }
+
+        except (ValueError, TypeError):
+            continue
+
+    return list(tickets.values())
