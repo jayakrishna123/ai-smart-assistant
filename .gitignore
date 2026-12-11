@@ -10,3 +10,12 @@ chroma_db/
 
 # Uploaded documents
 uploads/
+
+.env
+venv/
+__pycache__/
+*.pyc
+chroma_db/
+node_modules/
+dist/
+docker-build.log

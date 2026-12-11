@@ -3,7 +3,10 @@ from datetime import datetime, timezone
 from app.services.employee_service import find_employee
 from app.retrieval.retriever import retrieve_documents
 from typing import Literal
-from app.services.ticket_service import create_ticket, get_ticket
+from app.services.ticket_service import (
+    create_ticket,
+    get_ticket
+)
 from typing import Annotated
 from langchain_core.tools import InjectedToolCallId
 
@@ -120,33 +123,15 @@ def create_support_ticket(
     employee_id: str,
     subject: str,
     description: str,
-    priority: Literal["low", "medium", "high"] = "medium"
+    tool_call_id: Annotated[
+        str,
+        InjectedToolCallId
+    ],
+    priority: Literal[
+        "low", "medium", "high"
+    ] = "medium"
 ) -> dict:
-    """Create an IT support ticket for an employee.
-    Requires explicit human approval before execution."""
 
-    return create_ticket(
-        employee_id=employee_id,
-        subject=subject,
-        description=description,
-        priority=priority
-    )
-
-
-@tool
-def get_support_ticket(ticket_id: int) -> dict:
-    """Retrieve support ticket details using its ticket ID."""
-
-    return get_ticket(ticket_id)
-
-@tool
-def create_support_ticket(
-    employee_id: str,
-    subject: str,
-    description: str,
-    tool_call_id: Annotated[str, InjectedToolCallId],
-    priority: Literal["low", "medium", "high"] = "medium"
-) -> dict:
     """Create an IT support ticket after human approval."""
 
     return create_ticket(
@@ -156,3 +141,11 @@ def create_support_ticket(
         priority=priority,
         request_id=tool_call_id
     )
+
+@tool
+def get_support_ticket(ticket_id: int) -> dict:
+    """
+    Retrieve support ticket details using ticket ID.
+    """
+
+    return get_ticket(ticket_id)

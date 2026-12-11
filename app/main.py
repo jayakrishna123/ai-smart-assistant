@@ -1,4 +1,3 @@
-
 import logging
 
 from fastapi import FastAPI, HTTPException
@@ -32,7 +31,12 @@ from app.schemas.schemas import (
     AgentApprovalRequest,
     AgentResponse
 )
+from fastapi.responses import Response
 
+from prometheus_client import (
+    generate_latest,
+    CONTENT_TYPE_LATEST
+)
 from langgraph.types import Command
 from app.graphs.mcp_graph import build_mcp_graph
 from app.database.database import async_pool
@@ -45,15 +49,20 @@ from app.schemas.schemas import (
     AgentResponse,
     AgentApprovalRequest
 )
-
+from app.config.workflow_config import workflow_config
+from app.utils.observability import ObservabilityMiddleware
 from app.utils.agent_utils import build_agent_response
+from fastapi import Depends
 
+from app.utils.security import protect_application
 from app.graphs.multi_agent_graph import (
     build_multi_agent_graph
 )
-
 from app.api.routes.multi_agent import (
     router as multi_agent_router
+)
+from app.api.routes.auth import (
+    router as auth_router
 )
 from pathlib import Path
 
@@ -105,12 +114,38 @@ async def lifespan(app: FastAPI):
         
 app = FastAPI(
     title="AI Smart Assistant",
-    version="7.0.0",
-    lifespan=lifespan
+    version=workflow_config.APP_VERSION,
+    lifespan=lifespan,
+    dependencies=[
+        Depends(protect_application)
+    ]
 )
+
+app.add_middleware(ObservabilityMiddleware)
 
 app.include_router(multi_agent_router)
 
+app.include_router(auth_router)
+
+@app.get(
+    "/metrics",
+    include_in_schema=False
+)
+def metrics():
+
+    if not workflow_config.METRICS_ENABLED:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Metrics are disabled"
+        )
+
+    return Response(
+        content=generate_latest(),
+        headers={
+            "Content-Type": CONTENT_TYPE_LATEST
+        }
+    )
 @app.get("/")
 def home():
 

@@ -1,3 +1,71 @@
+export interface AuthUser {
+  employee_id: string
+  name: string
+  department: string | null
+  designation: string | null
+  email: string
+  role: 'admin' | 'employee'
+}
+
+export interface LoginResponse {
+  access_token: string
+  token_type: string
+  expires_in: number
+  user: AuthUser
+}
+
+// Keep the access token in memory
+
+let accessToken: string | null = null
+
+export function setAccessToken(
+  token: string | null
+) {
+  accessToken = token
+}
+
+// Common authenticated fetch
+
+async function authenticatedFetch(
+  url: string,
+  options?: RequestInit
+): Promise<Response> {
+
+  const headers = new Headers(
+    options?.headers
+  )
+
+  const token = accessToken
+
+  if (token) {
+
+    headers.set(
+      'Authorization',
+      `Bearer ${token}`
+    )
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+    cache: 'no-store'
+  })
+
+  if (
+    response.status === 401 &&
+    token &&
+    accessToken === token
+  ) {
+
+    setAccessToken(null)
+
+    window.dispatchEvent(
+      new Event('auth-expired')
+    )
+  }
+
+  return response
+}
 export interface Source {
   file_name: string
   page_number: number
@@ -69,9 +137,9 @@ async function apiRequest<T>(
   options?: RequestInit
 ): Promise<T> {
 
-  const response = await fetch(
-    `/api${endpoint}`,
-    options
+  const response = await authenticatedFetch(
+  `/api${endpoint}`,
+  options
   )
 
   if (!response.ok) {
@@ -206,7 +274,7 @@ export async function streamMessage(
   onProgress: (message: string) => void
 ): Promise<ChatResponse> {
 
-  const response = await fetch('/api/chat/stream', {
+  const response = await authenticatedFetch('/api/chat/stream', {
     method: 'POST',
 
     headers: {
@@ -310,4 +378,26 @@ export async function streamMessage(
 
     reader.releaseLock()
   }
+}
+
+export function login(
+  username: string,
+  password: string
+): Promise<LoginResponse> {
+
+  return apiRequest<LoginResponse>(
+    '/auth/login',
+    {
+      method: 'POST',
+
+      headers: {
+        'Content-Type': 'application/json'
+      },
+
+      body: JSON.stringify({
+        username,
+        password
+      })
+    }
+  )
 }

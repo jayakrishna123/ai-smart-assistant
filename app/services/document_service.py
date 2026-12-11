@@ -10,7 +10,9 @@ from langchain_text_splitters import (
 )
 
 from app.database.vector_store import vector_store
-
+from app.services.redis_service import (
+    document_index_update
+)
 
 def process_pdf(file_path: str, file_name: str):
 
@@ -60,10 +62,12 @@ def process_pdf(file_path: str, file_name: str):
             f"{document_id}-{index}"
         )
 
-    vector_store.add_documents(
-        documents=chunks,
-        ids=ids
-    )
+    with document_index_update():
+
+        vector_store.add_documents(
+            documents=chunks,
+            ids=ids
+        )
 
     return {
         "document_id": document_id,

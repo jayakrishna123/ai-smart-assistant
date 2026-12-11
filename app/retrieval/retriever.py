@@ -4,8 +4,24 @@ from app.database.vector_store import vector_store
 from app.retrieval.keyword_search import keyword_search
 from app.retrieval.hybrid_search import hybrid_search
 
+from time import perf_counter
 
-def retrieve_documents(
+from langchain_core.documents import Document
+
+from app.config.workflow_config import workflow_config
+
+from app.services.redis_service import (
+    build_cache_key,
+    get_cache,
+    set_cache,
+    get_document_cache_version
+)
+
+from app.utils.observability import (
+    RETRIEVAL_DURATION
+)
+
+def _retrieve_documents(
     question: str,
     k: int | None = None,
     strategy: str | None = None,
@@ -83,7 +99,134 @@ def retrieve_documents(
     raise ValueError(
         f"Unsupported retrieval strategy: {strategy}"
     )
+def retrieve_documents(
+    question: str,
+    k: int | None = None,
+    strategy: str | None = None,
+    file_name: str | None = None
+):
 
+    start_time = perf_counter()
+
+    k = k if k is not None else int(
+        os.getenv("RETRIEVAL_TOP_K", "3")
+    )
+
+    strategy = strategy or os.getenv(
+        "RETRIEVAL_STRATEGY",
+        "hybrid"
+    )
+
+    metric_strategy = (
+        strategy
+        if strategy in {
+            "hybrid", "keyword", "semantic", "mmr"
+        }
+        else "unsupported"
+    )
+
+    try:
+
+        if not workflow_config.REDIS_ENABLED:
+
+            return _retrieve_documents(
+                question,
+                k=k,
+                strategy=strategy,
+                file_name=file_name
+            )
+
+        version = get_document_cache_version()
+
+        # Avoid caching during document ingestion
+
+        if version is None:
+
+            return _retrieve_documents(
+                question,
+                k=k,
+                strategy=strategy,
+                file_name=file_name
+            )
+
+        cache_key = build_cache_key(
+            "retrieval",
+            {
+                "workspace": "shared-admin",
+                "version": version,
+                "question": question.strip(),
+                "k": k,
+                "strategy": strategy,
+                "file_name": file_name,
+                "fetch_k": os.getenv(
+                    "RETRIEVAL_FETCH_K", "10"
+                ),
+                "rrf_k": os.getenv("RRF_K", "60"),
+                "mmr_lambda": os.getenv(
+                    "MMR_LAMBDA", "0.5"
+                ),
+                "max_distance": os.getenv(
+                    "RETRIEVAL_MAX_DISTANCE", ""
+                )
+            }
+        )
+
+        cached = get_cache(
+            cache_key,
+            "retrieval"
+        )
+
+        if isinstance(cached, list):
+
+            try:
+
+                documents = [
+                    Document.model_validate(item)
+                    for item in cached
+                ]
+
+                return documents
+
+            except (ValueError, TypeError):
+                pass
+
+        # Cache miss - use existing retrieval
+
+        documents = _retrieve_documents(
+            question,
+            k=k,
+            strategy=strategy,
+            file_name=file_name
+        )
+
+        # Cache only if the document index
+        # has not changed during retrieval
+
+        if (
+            documents
+            and get_document_cache_version() == version
+        ):
+
+            set_cache(
+                cache_key,
+                [
+                    document.model_dump(mode="json")
+                    for document in documents
+                ],
+                "retrieval"
+            )
+
+        return documents
+
+    finally:
+
+        if workflow_config.METRICS_ENABLED:
+
+            RETRIEVAL_DURATION.labels(
+                strategy=metric_strategy
+            ).observe(
+                perf_counter() - start_time
+            )
 
 def search_with_scores(question: str, k: int = 3):
 

@@ -3,9 +3,12 @@ from langchain_core.messages import (
     HumanMessage
 )
 
-from app.llm.llm import llm
 from app.retrieval.retriever import retrieve_documents
+from app.llm.llm import llm, fallback_llm
 
+from app.utils.llm_resilience import (
+    invoke_resilient_sync
+)
 
 def generate_rag_answer(question: str):
 
@@ -54,7 +57,11 @@ def generate_rag_answer(question: str):
         )
     ]
 
-    response = llm.invoke(messages)
+    response, fallback_used = invoke_resilient_sync(
+        primary_model=llm,
+        messages=messages,
+        fallback_model=fallback_llm
+    )
 
     sources = []
 
@@ -71,5 +78,6 @@ def generate_rag_answer(question: str):
     return {
         "answer": response.text,
         "sources": sources,
-        "retrieved_context": context
+        "retrieved_context": context,
+        "fallback_used": fallback_used
     }

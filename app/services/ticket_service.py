@@ -15,25 +15,36 @@ def create_ticket(
     subject = subject.strip()
     description = description.strip()
 
+    if not request_id:
+
+        return {
+            "status": "error",
+            "message": "Request ID is required"
+        }
+
     if not find_employee(employee_id):
+
         return {
             "status": "error",
             "message": "Employee not found"
         }
 
     if priority not in ["low", "medium", "high"]:
+
         return {
             "status": "error",
             "message": "Invalid priority"
         }
 
     if not subject or len(subject) > 200:
+
         return {
             "status": "error",
             "message": "Invalid ticket subject"
         }
 
     if not description:
+
         return {
             "status": "error",
             "message": "Description is required"
@@ -41,45 +52,94 @@ def create_ticket(
 
     with pool.connection() as connection:
 
-        with connection.cursor() as cursor:
+        with connection.transaction():
 
-            cursor.execute(
-                """
-                INSERT INTO support_tickets (
-                    employee_id,
-                    subject,
-                    description,
-                    priority,
-                    request_id
+            with connection.cursor() as cursor:
+
+                cursor.execute(
+                    """
+                    INSERT INTO support_tickets (
+                        employee_id,
+                        subject,
+                        description,
+                        priority,
+                        request_id
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
+
+                    ON CONFLICT (request_id)
+                    DO NOTHING
+
+                    RETURNING
+                        ticket_id,
+                        employee_id,
+                        subject,
+                        description,
+                        priority
+                    """,
+                    (
+                        employee_id,
+                        subject,
+                        description,
+                        priority,
+                        request_id
+                    )
                 )
-                VALUES (%s, %s, %s, %s, %s)
 
-                ON CONFLICT (request_id)
-                DO UPDATE SET
-                    request_id = EXCLUDED.request_id
+                result = cursor.fetchone()
 
-                RETURNING ticket_id
-                """,
-                (
-                    employee_id,
-                    subject,
-                    description,
-                    priority,
-                    request_id
-                )
-            )
-         
-            result = cursor.fetchone()
+                replayed = result is None
+
+                if replayed:
+
+                    cursor.execute(
+                        """
+                        SELECT
+                            ticket_id,
+                            employee_id,
+                            subject,
+                            description,
+                            priority
+                        FROM support_tickets
+                        WHERE request_id = %s
+                        """,
+                        (request_id,)
+                    )
+
+                    result = cursor.fetchone()
+
+                if not result:
+
+                    return {
+                        "status": "error",
+                        "message": "Unable to retrieve ticket"
+                    }
+
+                if (
+                    result["employee_id"] != employee_id
+                    or result["subject"] != subject
+                    or result["description"] != description
+                    or result["priority"] != priority
+                ):
+
+                    return {
+                        "status": "error",
+                        "message": "Request ID conflict"
+                    }
 
     return {
         "status": "success",
         "ticket_id": result["ticket_id"],
-        "employee_id": employee_id,
-        "subject": subject,
-        "priority": priority,
-        "message": "Support ticket created successfully"
+        "employee_id": result["employee_id"],
+        "subject": result["subject"],
+        "priority": result["priority"],
+        "replayed": replayed,
+        "message": (
+            "Existing ticket returned"
+            if replayed
+            else "Support ticket created successfully"
+        )
     }
-
 def get_ticket(ticket_id: int):
 
     with pool.connection() as connection:

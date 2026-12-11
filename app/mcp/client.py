@@ -1,6 +1,7 @@
 
 import sys
 import asyncio
+import os
 
 from langchain_mcp_adapters.client import (
     MultiServerMCPClient
@@ -12,10 +13,10 @@ client = MultiServerMCPClient({
     "enterprise": {
         "command": sys.executable,
         "args": ["-m", "app.mcp.server"],
-        "transport": "stdio"
+        "transport": "stdio",
+        "env": os.environ.copy()
     }
 })
-
 
 # Discover available MCP tools
 async def get_mcp_tools():

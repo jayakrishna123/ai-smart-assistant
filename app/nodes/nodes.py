@@ -9,14 +9,18 @@ from langchain_core.prompts import (
 )
 from app.utils.utils import get_recent_messages
 
-from app.llm.llm import llm
+from app.llm.llm import llm, fallback_llm
 from app.states.state import AgentState
 from app.services.rag import generate_rag_answer
 from app.retrieval.query_rewriter import rewrite_question
 from app.utils.llm_resilience import (
     invoke_resilient_sync
 )
-
+from langchain_core.messages import (
+    SystemMessage,
+    AIMessage,
+    HumanMessage
+)
 class IntentResult(BaseModel):
 
     intent: Literal[
@@ -83,7 +87,8 @@ def generate_answer(state: AgentState, instruction: str):
 
     response, fallback_used = invoke_resilient_sync(
         primary_model=llm,
-        messages=messages
+        messages=messages,
+        fallback_model=fallback_llm
     )
 
     return {
@@ -132,9 +137,23 @@ def general_node(state: AgentState):
 
 def rag_node(state: AgentState):
 
-    search_question = rewrite_question(
-        state["messages"]
-    )
+    messages = state.get("messages", [])
+
+    human_messages = [
+        message
+        for message in messages
+        if isinstance(message, HumanMessage)
+    ]
+
+    if len(human_messages) <= 1:
+
+        search_question = state["question"]
+
+    else:
+
+        search_question = rewrite_question(
+            messages
+        )
 
     result = generate_rag_answer(
         search_question
@@ -149,5 +168,9 @@ def rag_node(state: AgentState):
         ),
         "messages": [
             AIMessage(content=result["answer"])
-        ]
+        ],
+        "fallback_used": (
+            state.get("fallback_used", False)
+            or result.get("fallback_used", False)
+        ),
     }

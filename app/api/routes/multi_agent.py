@@ -26,7 +26,9 @@ from app.utils.agent_utils import build_agent_response
 from langgraph.checkpoint.postgres.aio import (
     AsyncPostgresSaver
 )
-
+from app.utils.observability import (
+    WORKFLOW_RECOVERY
+)
 from app.database.database import async_pool
 
 from app.utils.multi_agent_utils import (
@@ -39,6 +41,11 @@ from app.utils.error_handler import (
 
 from app.utils.multi_agent_utils import (
     current_turn_messages
+)
+from app.utils.observability import STREAM_ERRORS
+
+from app.config.workflow_config import (
+    workflow_config
 )
 
 router = APIRouter(
@@ -194,11 +201,17 @@ WORKFLOW_PROGRESS = {
 
 def stream_event(event_type, **data):
 
+    if (
+        event_type == "error"
+        and workflow_config.METRICS_ENABLED
+    ):
+
+        STREAM_ERRORS.inc()
+
     return json.dumps({
         "type": event_type,
         **data
     }) + "\n"
-
 
 @router.post("/chat/stream")
 async def stream_multi_agent_chat(
@@ -451,7 +464,108 @@ async def multi_agent_history(
             status_code=500,
             detail="History retrieval failed"
         )
+SAFE_RECOVERY_NODES = {
+    "general_agent",
+    "rag_agent",
+    "response_validator",
+    "self_correction",
+    "validation_failed",
+    "finalize_response"
+}
 
+
+@router.post(
+    "/chat/recover/{thread_id}",
+    response_model=MultiAgentResponse
+)
+async def recover_workflow(
+    thread_id: str,
+    http_request: Request
+):
+
+    graph = http_request.app.state.multi_agent_graph
+
+    config = multi_agent_config(thread_id)
+
+    try:
+
+        async with thread_lock(thread_id):
+
+            snapshot = await graph.aget_state(config)
+
+            if not snapshot.next:
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="No unfinished workflow found"
+                )
+
+            if any(
+                task.interrupts
+                for task in snapshot.tasks
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Resolve pending approval first"
+                )
+
+            if (
+                not set(snapshot.next).issubset(
+                    SAFE_RECOVERY_NODES
+                )
+                or snapshot.values.get("intent")
+                not in {
+                    "general", "coding", "email", "rag"
+                }
+            ):
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Manual workflow review required"
+                )
+
+            result = await graph.ainvoke(
+                None,
+                config=config
+            )
+
+            latest = await graph.aget_state(config)
+
+            if latest.next:
+
+                raise HTTPException(
+                    status_code=409,
+                    detail="Workflow is still incomplete"
+                )
+
+            if workflow_config.METRICS_ENABLED:
+
+                WORKFLOW_RECOVERY.labels(
+                    result="success"
+                ).inc()
+
+            return build_multi_agent_response(
+                result,
+                thread_id
+            )
+
+    except HTTPException:
+
+        raise
+
+    except Exception as error:
+
+        if workflow_config.METRICS_ENABLED:
+
+            WORKFLOW_RECOVERY.labels(
+                result="failed"
+            ).inc()
+
+        logger.exception("Workflow recovery failed")
+
+        raise handle_workflow_error(error) from error
+    
 @router.delete("/memory/{thread_id}")
 async def clear_multi_agent_memory(
     thread_id: str,
